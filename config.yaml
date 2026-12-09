@@ -1,0 +1,182 @@
+# budget-sync configuration. Secrets do NOT go here — they live in .env.
+#
+# This file is an example. To keep your own rules and budgets out of git, copy it to
+# config.local.yaml (gitignored) and edit that; when it exists, it's used instead.
+
+# ---------------------------------------------------------------------------
+# Field mapping: <transaction field> -> <your Notion property name>
+#
+# The value is converted to whatever type the Notion property is
+# (title, text, number, date, select, multi-select, status, checkbox), so this
+# works with any template. Delete a line (or set it to null) to skip a field.
+#
+# `transaction_id` is REQUIRED (a Text property) — it is how re-runs find the
+# existing page and never create duplicates. You can hide it in your views.
+#
+# Available fields:
+#   transaction_id   Plaid's unique transaction ID
+#   merchant         Merchant name (falls back to the bank description)
+#   name             Raw bank description
+#   date             Date posted (or authorized date when configured below)
+#   authorized_date  Date the purchase was made
+#   amount           Amount (sign controlled by `amount_sign` below)
+#   currency         ISO currency code, e.g. USD
+#   account          Account name with last 4 digits, e.g. "Plaid Checking ••0000"
+#   account_type     depository / credit / loan / investment
+#   institution      Bank name
+#   category         Auto category (Plaid category + your rules below)
+#   plaid_category   Plaid's primary category, e.g. FOOD_AND_DRINK
+#   plaid_category_detailed  Plaid's detailed category, e.g. FOOD_AND_DRINK_COFFEE
+#   pending          Checkbox → true/false; Select/Status/Text → "Pending"/"Posted"
+#   flow             "Expense" or "Income"
+#   payment_channel  online / in store / other
+# ---------------------------------------------------------------------------
+properties:
+  merchant: Name
+  date: Date
+  amount: Amount
+  account: Account
+  institution: Institution
+  category: Category
+  pending: Pending
+  flow: Type
+  transaction_id: Transaction ID
+
+# How to sign amounts:
+#   expense_positive  spending is positive, income negative (Plaid's convention)
+#   income_positive   income is positive, spending negative
+amount_sign: expense_positive
+
+# Which date to use for the `date` field: posted | authorized
+date_source: posted
+
+# Notion properties NOT to overwrite when an existing page is updated (for
+# example when a pending charge posts). Use this to keep your manual edits,
+# e.g. [Category] if you re-categorise things by hand in Notion.
+preserve_on_update: []
+
+# ---------------------------------------------------------------------------
+# Categorisation
+#
+# 1. `rules` are checked top to bottom; the first match wins.
+# 2. Otherwise Plaid's detailed category is looked up in `plaid_detailed_map`,
+# 3. then the primary category in `plaid_primary_map`
+#    (built-in defaults for anything you leave out),
+# 4. otherwise `default`.
+#
+# Rule conditions (all optional, every condition in a rule must match,
+# text matches are case-insensitive, a list means "any of these"):
+#   merchant_contains   text in the merchant name or bank description
+#   merchant_regex      regular expression on merchant name / description
+#   account_contains    text in the account name
+#   plaid_primary       Plaid primary category, e.g. TRANSPORTATION
+#   plaid_detailed      Plaid detailed category, e.g. FOOD_AND_DRINK_COFFEE
+#   flow                expense | income
+#   amount_min / amount_max   compares the absolute amount
+# ---------------------------------------------------------------------------
+categories:
+  default: Uncategorized
+
+  # The Notion page's "Flow" formula relies on these category names:
+  #   Internal (left out of both donuts): Transfer, Card Payment, Investing, Payment Apps
+  #   Income donut: Salary, Interest, Dividends, Tax Refund, Pension, Unemployment, Other Income
+  # If you rename them here, update the Flow formula in Notion too.
+  rules:
+    # Merchant rules only apply to money going out, so a paycheck from "Uber" isn't Transport.
+    # Costco Gas is also just "Costco"; Plaid's category tells the two apart.
+    - match: { merchant_contains: costco, plaid_primary: TRANSPORTATION, flow: expense }
+      category: Transport
+    - match: { merchant_contains: costco, flow: expense }
+      category: Groceries
+    # Rent paid through a property-management portal (change to whatever yours shows up as).
+    - match: { merchant_contains: [appfolio, rentcafe], flow: expense }
+      category: Rent
+    # More specific rules go first: "Uber Eats" would otherwise match "uber" below.
+    - match: { merchant_contains: [uber eats, doordash, grubhub, deliveroo], flow: expense }
+      category: Eating Out
+    # Add your local transit card here too.
+    - match: { merchant_contains: [uber, lyft], flow: expense }
+      category: Transport
+    - match: { merchant_contains: [netflix, spotify, disney+, youtube premium, apple.com/bill], flow: expense }
+      category: Bills & Subscriptions
+    - match: { merchant_contains: [starbucks, coffee], flow: expense }
+      category: Eating Out
+    # Apple's monthly charge (e.g. iCloud) arrives as ENTERTAINMENT; Apple Store
+    # (GENERAL_MERCHANDISE) and Applebee's (FOOD_AND_DRINK) don't match this.
+    - match: { merchant_contains: apple, plaid_primary: ENTERTAINMENT, flow: expense }
+      category: Bills & Subscriptions
+
+  plaid_detailed_map:
+    # Spending
+    FOOD_AND_DRINK_GROCERIES: Groceries
+    FOOD_AND_DRINK_COFFEE: Eating Out
+    GENERAL_MERCHANDISE_ONLINE_MARKETPLACES: Shopping
+    RENT_AND_UTILITIES_RENT: Rent
+    # Income types (income donut)
+    INCOME_SALARY: Salary
+    INCOME_WAGES: Salary
+    INCOME_INTEREST_EARNED: Interest
+    INCOME_DIVIDENDS: Dividends
+    INCOME_TAX_REFUND: Tax Refund
+    INCOME_RETIREMENT_PENSION: Pension
+    INCOME_UNEMPLOYMENT: Unemployment
+    INCOME_OTHER: Other Income
+    INCOME_OTHER_INCOME: Other Income
+    # Moving your own money (kept out of spending and income)
+    LOAN_PAYMENTS_CREDIT_CARD_PAYMENT: Card Payment
+    TRANSFER_OUT_INVESTMENT_AND_RETIREMENT_FUNDS: Investing
+    TRANSFER_IN_INVESTMENT_AND_RETIREMENT_FUNDS: Investing
+    TRANSFER_OUT_TRANSFER_OUT_FROM_APPS: Payment Apps
+    TRANSFER_IN_TRANSFER_IN_FROM_APPS: Payment Apps
+
+  plaid_primary_map:
+    FOOD_AND_DRINK: Eating Out
+    TRANSPORTATION: Transport
+    TRAVEL: Travel
+    INCOME: Other Income
+    # Merged categories: Health = medical + personal care; Bills & Subscriptions =
+    # utilities, fees, services and subscriptions; Shopping includes home.
+    GOVERNMENT_AND_NON_PROFIT: Health
+    PERSONAL_CARE: Health
+    MEDICAL: Health
+    RENT_AND_UTILITIES: Bills & Subscriptions
+    BANK_FEES: Bills & Subscriptions
+    GENERAL_SERVICES: Bills & Subscriptions
+    GENERAL_MERCHANDISE: Shopping
+    HOME_IMPROVEMENT: Shopping
+
+# ---------------------------------------------------------------------------
+# Budgets (optional; needs NOTION_BUDGETS_DATABASE_ID, see `budget-sync budgets setup`)
+#
+# Each category gets one row per month in the Budgets database; each new month
+# copies the previous month's Base budget.
+# ---------------------------------------------------------------------------
+budgets:
+  # Starting amount for each budgeted category (only used for its first month; after
+  # that edit "Base budget" in Notion). Cards appear in this order. A new category
+  # starts in the current month. You can also add one in Notion: new row in
+  # "Set budgets" with a Category and Base budget; the sync fills in the month.
+  categories:
+    # Example amounts: replace with your own.
+    Eating Out: 400
+    Groceries: 450
+    Shopping: 300
+    Transport: 200
+    Bills & Subscriptions: 150
+    Entertainment: 100
+    Travel: 200
+    Gifts: 75
+  warning:
+    used_percent: 80   # 🟡 once this much of the month's budget is used
+    pace_points: 10    # 🟡 when % used runs this many points ahead of % of month gone
+  # The gallery card (designed in the card playground). Change and run
+  # `budget-sync budgets refresh` to update the cards.
+  card:
+    bar: ["━", "─"]        # filled, empty
+    bar_length: 10
+    head_label: Budget     # header reads "Budget : $400" ("" = the category name)
+    head_color: gray       # any Notion colour, or default
+    head_highlight: gray   # background behind the header, or none
+    cover: false           # picture for NEW months' cards: false (add your own), true (gradient),
+                           # an image URL, or doodles (assets/covers/<category>-doodle.png)
+    title: category        # card title: category ("Eating Out") or category_month ("Eating Out · Dec 2026")

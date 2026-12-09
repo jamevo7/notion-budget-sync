@@ -1,0 +1,31 @@
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+
+# Local state (sync cursors, cached account names) and logs
+data/
+logs/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+
+# macOS
+.DS_Store
+
+# Downloaded / third-party images: not ours to redistribute
+assets/covers/mine/
+/*.jpg
+/*.jpeg
+/*.png
+/*.webp
+/*.avif
+
+# Your personal settings (rules, budget amounts); overrides config.yaml
+config.local.yaml

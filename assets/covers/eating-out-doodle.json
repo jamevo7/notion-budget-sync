@@ -1,0 +1,3 @@
+{"even": false, "width": 5, "detail": 3.5, "wobble": 0, "seed": 43, "smile": 27, "eyes": 6, "arms": 17, "head": 65,
+ "parts": {"hair": false, "teeth": false, "motion": false, "steam": false, "glass": false, "tableMarks": false, "plateRing": true, "food": false},
+ "colors": {"ink": "#1f1f1f", "bg": "#ffffff", "food": "#bdbdbd", "veg": "#8a8a8a", "water": "#d9d9d9", "steamC": "#a0a0a0"}}
