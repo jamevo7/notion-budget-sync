@@ -33,6 +33,16 @@ TYPE_LABELS = {
 DEBT_TYPES = {"credit", "loan"}
 BACKFILL_TYPES = {"depository", "credit"}
 
+# Source of a live-synced row: cash and investments are "Synced"; what you owe
+# (credit cards, loans) is "Synced-li" (liabilities) so the two are easy to filter apart.
+SYNCED = "Synced"
+SYNCED_LIABILITY = "Synced-li"
+SYNCED_SOURCES = {SYNCED, SYNCED_LIABILITY}
+
+
+def synced_source(account: dict[str, Any]) -> str:
+    return SYNCED_LIABILITY if account.get("type") in DEBT_TYPES else SYNCED
+
 # Notion schema for the Balances database (created by `budget-sync networth setup`).
 BALANCES_SCHEMA: dict[str, Any] = {
     "Name": {"title": {}},
@@ -44,8 +54,10 @@ BALANCES_SCHEMA: dict[str, Any] = {
         {"name": "Credit card", "color": "orange"}, {"name": "Loan", "color": "brown"},
         {"name": "Other", "color": "gray"}]}},
     "Balance": {"number": {"format": "dollar"}},
-    "Source": {"select": {"options": [{"name": "Synced", "color": "blue"},
-                                      {"name": "Backfilled", "color": "gray"}]}},
+    "Source": {"select": {"options": [{"name": SYNCED, "color": "blue"},
+                                      {"name": SYNCED_LIABILITY, "color": "red"},
+                                      {"name": "Backfilled", "color": "gray"},
+                                      {"name": "Manual", "color": "purple"}]}},
     "Updated": {"date": {}},
     # Ticked on each account's newest row by the sync (local date), so "current
     # net worth" views never depend on Notion's UTC clock.
@@ -184,7 +196,7 @@ class BalancesWriter:
             latest = bool(existing and existing.get("latest"))
         props = self._props(account, institution, month, balance, source, latest)
         if existing:
-            if not overwrite_synced and existing.get("source") == "Synced":
+            if not overwrite_synced and existing.get("source") in SYNCED_SOURCES:
                 stats.skipped += 1      # never replace a real synced balance with a rebuilt one
                 return
             if (existing.get("balance") == balance and existing.get("source") == source
@@ -210,7 +222,7 @@ class BalancesWriter:
             if bal is None:
                 stats.skipped += 1
                 continue
-            self.upsert(acct, institution, month, bal, "Synced", stats, latest=True)
+            self.upsert(acct, institution, month, bal, synced_source(acct), stats, latest=True)
             # Untick this account's older rows so exactly one row per account is Latest.
             for key, row in self.index.items():
                 if (row.get("account_id") == acct["account_id"] and row.get("month") != month

@@ -118,6 +118,18 @@ def test_backfill_never_overwrites_a_synced_balance(writer):
     assert stats.skipped == 1 and w.index["chk|2026-10"]["balance"] == 777.0
 
 
+def test_liabilities_are_synced_li_and_still_protected_from_backfill(writer):
+    notion, w = writer
+    accounts = [acct("chk", "depository", 100), acct("ira", "investment", 900),
+                acct("cc", "credit", 50), acct("car", "loan", 7000)]
+    w.sync_current(accounts, "Bank", TODAY, BalanceStats())
+    src = {k.split("|")[0]: v["source"] for k, v in w.index.items()}
+    assert src == {"chk": "Synced", "ira": "Synced", "cc": "Synced-li", "car": "Synced-li"}
+    stats = BalanceStats()
+    w.upsert(accounts[2], "Bank", "2026-11", 1.0, "Backfilled", stats, overwrite_synced=False)
+    assert stats.skipped == 1 and w.index["cc|2026-11"]["balance"] == -50
+
+
 def test_summary_change_is_like_for_like(writer):
     notion, w = writer
     s = BalanceStats()
